@@ -16,6 +16,7 @@ import About from './pages/About';
 import { getRecipeCatalog } from './data/recipeService';
 import AdminDashboard from './pages/AdminDashboard';
 import { ensureLocalAdminAccount, isAdminUser, setCurrentUser as setStoredCurrentUser, sanitizeUser } from './lib/auth';
+import { isSupabaseEnabled, fetchRecipesFromSupabase, saveRecipeToSupabase, deleteRecipeFromSupabase } from './lib/supabase';
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
@@ -50,6 +51,13 @@ export default function App() {
         if (activeUser) {
           const parsedUser = JSON.parse(activeUser);
           setCurrentUser(parsedUser);
+        }
+
+        if (isSupabaseEnabled()) {
+          const remoteRecipes = await fetchRecipesFromSupabase();
+          if (remoteRecipes.length > 0) {
+            setCustomRecipes(remoteRecipes);
+          }
         }
       } catch (e) {
         console.error('Failed to initialize auth session', e);
@@ -89,9 +97,18 @@ export default function App() {
   };
 
   // Add a new custom recipe
-  const handleAddRecipe = (newRecipe) => {
+  const handleAddRecipe = async (newRecipe) => {
+    let savedRecipe = newRecipe;
+
+    if (isSupabaseEnabled()) {
+      savedRecipe = await saveRecipeToSupabase(newRecipe);
+    }
+
+    const finalRecipe = savedRecipe || newRecipe;
+
     setCustomRecipes(prev => {
-      const updated = [...prev, newRecipe];
+      const existing = prev.some(recipe => recipe.id === finalRecipe.id);
+      const updated = existing ? prev.map(recipe => recipe.id === finalRecipe.id ? finalRecipe : recipe) : [...prev, finalRecipe];
       try {
         localStorage.setItem(customRecipesKey, JSON.stringify(updated));
       } catch (e) {
@@ -101,7 +118,7 @@ export default function App() {
     });
     
     // Redirect to detail view of new recipe
-    setActivePage(`recipe-detail-${newRecipe.id}`);
+    setActivePage(`recipe-detail-${finalRecipe.id}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -127,7 +144,11 @@ export default function App() {
   // This keeps the current UI intact while making the data model backend-ready.
   const allRecipes = getRecipeCatalog(customRecipes);
 
-  const handleDeleteRecipe = (recipeId) => {
+  const handleDeleteRecipe = async (recipeId) => {
+    if (isSupabaseEnabled()) {
+      await deleteRecipeFromSupabase(recipeId);
+    }
+
     setCustomRecipes(prev => {
       const updated = prev.filter(recipe => recipe.id !== recipeId);
       localStorage.setItem(customRecipesKey, JSON.stringify(updated));

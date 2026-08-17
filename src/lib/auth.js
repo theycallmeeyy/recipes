@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { isSupabaseEnabled, getSupabaseClient } from './supabase';
 
 export const STORAGE_KEYS = {
   USERS: 'filipino_users',
@@ -22,23 +22,6 @@ async function hashPassword(password) {
 async function comparePassword(password, storedHash) {
   const hashedInput = await hashPassword(password);
   return hashedInput === storedHash;
-}
-
-export function getSupabaseClient() {
-  const url = import.meta.env.VITE_SUPABASE_URL;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-  if (!url || !anonKey) {
-    return null;
-  }
-
-  return createClient(url, anonKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true
-    }
-  });
 }
 
 export function readUsers() {
@@ -91,6 +74,35 @@ export function sanitizeUser(user) {
 export async function registerUser({ username, email, password }) {
   const trimmedEmail = email.trim().toLowerCase();
   const trimmedUsername = username.trim();
+
+  if (isSupabaseEnabled()) {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.auth.signUp({
+      email: trimmedEmail,
+      password,
+      options: {
+        data: {
+          username: trimmedUsername || trimmedEmail.split('@')[0],
+          role: 'member'
+        }
+      }
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Registration failed.');
+    }
+
+    if (data.user) {
+      return sanitizeUser({
+        ...data.user,
+        username: trimmedUsername || trimmedEmail.split('@')[0],
+        role: 'member',
+        email: trimmedEmail,
+        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+      });
+    }
+  }
+
   const users = readUsers();
 
   if (!trimmedEmail || !password) {
@@ -119,6 +131,29 @@ export async function registerUser({ username, email, password }) {
 
 export async function signInUser({ email, password }) {
   const trimmedEmail = email.trim().toLowerCase();
+
+  if (isSupabaseEnabled()) {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password
+    });
+
+    if (error) {
+      throw new Error(error.message || 'Invalid email or password.');
+    }
+
+    if (data.user) {
+      return sanitizeUser({
+        ...data.user,
+        username: data.user.user_metadata?.username || trimmedEmail.split('@')[0],
+        role: data.user.user_metadata?.role || 'member',
+        email: trimmedEmail,
+        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
+      });
+    }
+  }
+
   const users = readUsers();
   const storedUser = users.find((user) => user.email.toLowerCase() === trimmedEmail);
 
