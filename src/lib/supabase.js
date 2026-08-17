@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
+// Browser/client-side integration must only use the Supabase publishable anon key.
+// Never bundle the service-role/secret key into Vite frontend code or VITE_* vars.
 export function isSupabaseEnabled() {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
