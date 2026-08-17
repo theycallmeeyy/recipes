@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, SlidersHorizontal, Heart, ChevronRight, UtensilsCrossed } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
 
-export default function Recipes({ recipes, activePage, setActivePage, searchQuery, setSearchQuery, favorites, onToggleFavorite }) {
+export default function Recipes({ recipes, activePage, setActivePage, searchQuery, setSearchQuery, favorites, onToggleFavorite, ingredientLibrary = [] }) {
   // Filters state
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedRegions, setSelectedRegions] = useState([]);
@@ -100,7 +100,7 @@ export default function Recipes({ recipes, activePage, setActivePage, searchQuer
   const allCategories = ['Main Dishes', 'Noodles & Rice', 'Soups & Stews', 'Snacks & Street Food', 'Desserts', 'Drinks'];
   const allRegions = ['Luzon', 'Visayas', 'Mindanao', 'Nationwide'];
   const allDifficulties = ['Easy', 'Medium', 'Hard'];
-  const allIngredientTags = ['Pork', 'Chicken', 'Beef', 'Seafood', 'Vegetable', 'Sweet', 'Spicy'];
+  const allIngredientTags = ingredientLibrary.length > 0 ? ingredientLibrary : ['Pork', 'Chicken', 'Beef', 'Seafood', 'Vegetable', 'Sweet', 'Spicy'];
 
   return (
     <div className="container section animate-fade-in">

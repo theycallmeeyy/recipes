@@ -1,13 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle } from 'lucide-react';
+import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle, Trash2, Shield } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
 
-export default function Profile({ recipes, favorites, onToggleFavorite, currentUser, onLogin, onLogout, setActivePage }) {
+export default function Profile({
+  recipes,
+  favorites,
+  onToggleFavorite,
+  currentUser,
+  onLogin,
+  onLogout,
+  setActivePage,
+  onDeleteCustomRecipe,
+  ingredientLibrary = [],
+  onDeleteIngredient
+}) {
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [pendingRecipeDelete, setPendingRecipeDelete] = useState(null);
+  const [pendingIngredientDelete, setPendingIngredientDelete] = useState(null);
   
   // Active tab on Profile Dashboard
   const [activeTab, setActiveTab] = useState('recipes'); // 'recipes' or 'favorites'
@@ -21,6 +34,7 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
 
   // Filter recipes favorited by this user
   const myFavoriteRecipes = recipes.filter(r => favorites.includes(r.id));
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.email?.toLowerCase() === 'admin@lasapilipinas.com';
 
   // Reset error when switching auth modes
   useEffect(() => {
@@ -97,8 +111,44 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
     return name.charAt(0).toUpperCase();
   };
 
+  const handleRecipeDeleteConfirm = () => {
+    if (pendingRecipeDelete && onDeleteCustomRecipe) {
+      onDeleteCustomRecipe(pendingRecipeDelete.id);
+    }
+    setPendingRecipeDelete(null);
+  };
+
+  const handleIngredientDeleteConfirm = () => {
+    if (pendingIngredientDelete && onDeleteIngredient) {
+      onDeleteIngredient(pendingIngredientDelete);
+    }
+    setPendingIngredientDelete(null);
+  };
+
   return (
     <div className="container section animate-fade-in">
+      {(pendingRecipeDelete || pendingIngredientDelete) && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 20, 24, 0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
+          <div style={{ width: '100%', maxWidth: '420px', background: '#fff', borderRadius: '16px', padding: '24px', boxShadow: '0 24px 60px rgba(0,0,0,0.25)' }}>
+            <h3 style={{ margin: '0 0 10px', color: 'var(--primary)' }}>
+              Confirm removal
+            </h3>
+            <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+              {pendingRecipeDelete
+                ? `Are you sure you want to remove "${pendingRecipeDelete.name}" from the public recipe catalog? This action cannot be undone.`
+                : `Remove "${pendingIngredientDelete}" from the ingredient library? It will no longer appear in recipe filters.`}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="filters-clear-btn" onClick={() => { setPendingRecipeDelete(null); setPendingIngredientDelete(null); }}>
+                Cancel
+              </button>
+              <button type="button" className="action-btn" onClick={pendingRecipeDelete ? handleRecipeDeleteConfirm : handleIngredientDeleteConfirm} style={{ background: '#a33b3b', borderColor: '#a33b3b', color: '#fff' }}>
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* If LOGGED OUT: Auth Forms */}
       {!currentUser ? (
@@ -188,7 +238,7 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
                 <p>{currentUser.email}</p>
                 <p style={{ marginTop: '4px', fontSize: '13px' }} className="flex">
                   <ShieldCheck size={14} style={{ color: 'var(--primary)', marginRight: '4px' }} />
-                  <span>Member since {currentUser.memberSince}</span>
+                  <span>{isAdmin ? 'Administrator access' : `Member since ${currentUser.memberSince}`}</span>
                 </p>
               </div>
             </div>
@@ -198,6 +248,56 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
               <span>Log Out</span>
             </button>
           </div>
+
+          {isAdmin && (
+            <div className="about-dish-panel" style={{ padding: '28px', marginBottom: '20px', background: 'linear-gradient(135deg, rgba(146, 53, 35, 0.08), rgba(255,255,255,0.02))', border: '1px solid rgba(146, 53, 35, 0.2)' }}>
+              <div className="flex" style={{ alignItems: 'center', gap: '8px', marginBottom: '18px' }}>
+                <Shield size={18} style={{ color: 'var(--primary)' }} />
+                <h3 style={{ margin: 0, color: 'var(--primary)' }}>Admin Controls</h3>
+              </div>
+
+              <div style={{ display: 'grid', gap: '20px' }}>
+                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '16px' }}>
+                  <h4 style={{ margin: '0 0 12px' }}>Review submitted recipes</h4>
+                  <div style={{ display: 'grid', gap: '10px' }}>
+                    {recipes.filter(recipe => recipe.id.startsWith('custom-')).length > 0 ? (
+                      recipes.filter(recipe => recipe.id.startsWith('custom-')).map(recipe => (
+                        <div key={recipe.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', background: 'var(--bg-main)', border: '1px solid var(--border-color)', padding: '10px 12px', borderRadius: '8px' }}>
+                          <div>
+                            <strong>{recipe.name}</strong>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{recipe.createdBy || 'guest'}</div>
+                          </div>
+                          <button type="button" className="action-btn" onClick={() => setPendingRecipeDelete(recipe)} style={{ background: '#a33b3b', borderColor: '#a33b3b', color: '#fff' }}>
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <p style={{ margin: 0, color: 'var(--text-muted)' }}>No custom recipes pending review.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '16px' }}>
+                  <h4 style={{ margin: '0 0 12px' }}>Ingredient library</h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {ingredientLibrary.length > 0 ? (
+                      ingredientLibrary.map(item => (
+                        <span key={item} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '6px 10px', fontSize: '12px' }}>
+                          {item}
+                          <button type="button" onClick={() => setPendingIngredientDelete(item)} aria-label={`Remove ${item}`} style={{ border: 'none', background: 'transparent', color: 'var(--secondary)', cursor: 'pointer', padding: 0 }}>
+                            <Trash2 size={12} />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <p style={{ margin: 0, color: 'var(--text-muted)' }}>No saved ingredient entries yet.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Tab Navigation */}
           <div className="profile-tabs-nav">

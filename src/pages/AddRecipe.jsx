@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Save, AlertCircle, Camera, Link, X } from 'lucide-react';
+import { isSensitiveImageCandidate } from '../utils/moderation';
 
 export default function AddRecipe({ onAddRecipe, currentUser }) {
   // Main form states
@@ -94,6 +95,11 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
     }
     if (!description.trim()) {
       setErrorMessage('Please provide a short description.');
+      return;
+    }
+
+    if (imageUrl && isSensitiveImageCandidate(imageUrl)) {
+      setErrorMessage('This image appears to contain sensitive or adult content and cannot be uploaded to the public recipe catalog.');
       return;
     }
 

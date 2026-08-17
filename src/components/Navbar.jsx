@@ -50,7 +50,7 @@ export default function Navbar({ activePage, setActivePage, favoriteCount, curre
             <div className="nav-logo-icon">
               <Compass size={20} />
             </div>
-            Lasa<span>Pilipinas</span>
+            Luto mo,<span> Luto ko!</span>
           </a>
 
           {/* Right: Quick shortcuts */}
@@ -95,7 +95,7 @@ export default function Navbar({ activePage, setActivePage, favoriteCount, curre
             <div className="nav-logo-icon" style={{ width: '30px', height: '30px' }}>
               <Compass size={16} />
             </div>
-            Lasa<span>Pilipinas</span>
+            Luto mo,<span> Luto ko!</span>
           </a>
           <button className="drawer-close-btn" onClick={() => setIsOpen(false)} aria-label="Close menu">
             <X size={20} />

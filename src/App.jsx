@@ -14,11 +14,38 @@ import Profile from './pages/Profile';
 import About from './pages/About';
 
 import { recipes as staticRecipes } from './data/recipes';
+import { mergeCustomIngredients } from './utils/moderation';
+
+const GLOBAL_CUSTOM_RECIPES_KEY = 'filipino_global_custom_recipes';
+const INGREDIENT_LIBRARY_KEY = 'filipino_ingredient_library';
+const ADMIN_EMAIL = 'admin@lasapilipinas.com';
+const ADMIN_PASSWORD = 'admin123';
+
+const ensureAdminSeed = () => {
+  try {
+    const savedUsers = JSON.parse(localStorage.getItem('filipino_users') || '[]');
+    const alreadyExists = savedUsers.some(user => user.email.toLowerCase() === ADMIN_EMAIL);
+
+    if (!alreadyExists) {
+      savedUsers.push({
+        username: 'Admin',
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' }),
+        role: 'admin'
+      });
+      localStorage.setItem('filipino_users', JSON.stringify(savedUsers));
+    }
+  } catch (e) {
+    console.error('Failed to seed admin account', e);
+  }
+};
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
   const [favorites, setFavorites] = useState([]);
   const [customRecipes, setCustomRecipes] = useState([]);
+  const [ingredientLibrary, setIngredientLibrary] = useState([]);
   
   // User Authentication State
   const [currentUser, setCurrentUser] = useState(null);
@@ -35,34 +62,41 @@ export default function App() {
     ? `filipino_recipe_favorites_${currentUser.email}` 
     : 'filipino_recipe_favorites_guest';
 
-  const customRecipesKey = currentUser 
-    ? `filipino_custom_recipes_${currentUser.email}` 
-    : 'filipino_custom_recipes_guest';
-
-  // 1. Initial Mount: Load active session if it exists
   useEffect(() => {
+    ensureAdminSeed();
+
     try {
       const activeUser = localStorage.getItem('filipino_active_user');
       if (activeUser) {
         setCurrentUser(JSON.parse(activeUser));
       }
+
+      const savedCustom = localStorage.getItem(GLOBAL_CUSTOM_RECIPES_KEY);
+      setCustomRecipes(savedCustom ? JSON.parse(savedCustom) : []);
+
+      const savedIngredients = localStorage.getItem(INGREDIENT_LIBRARY_KEY);
+      setIngredientLibrary(savedIngredients ? JSON.parse(savedIngredients) : []);
     } catch (e) {
-      console.error("Failed to load active user session", e);
+      console.error('Failed to load app storage', e);
     }
   }, []);
 
-  // 2. Load User Specific Data when currentUser session changes
   useEffect(() => {
     try {
       const savedFavs = localStorage.getItem(favoritesKey);
       setFavorites(savedFavs ? JSON.parse(savedFavs) : []);
-
-      const savedCustom = localStorage.getItem(customRecipesKey);
-      setCustomRecipes(savedCustom ? JSON.parse(savedCustom) : []);
     } catch (e) {
-      console.error("Failed to load account data", e);
+      console.error('Failed to load account favorites', e);
     }
-  }, [currentUser, favoritesKey, customRecipesKey]);
+  }, [currentUser, favoritesKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INGREDIENT_LIBRARY_KEY, JSON.stringify(ingredientLibrary));
+    } catch (e) {
+      console.error('Failed to save ingredient library', e);
+    }
+  }, [ingredientLibrary]);
 
   // Sync favorites with local storage
   const handleToggleFavorite = (recipeId) => {
@@ -74,7 +108,7 @@ export default function App() {
       try {
         localStorage.setItem(favoritesKey, JSON.stringify(updated));
       } catch (e) {
-        console.error("Failed to save favorites to localStorage", e);
+        console.error('Failed to save favorites to localStorage', e);
       }
       return updated;
     });
@@ -85,16 +119,45 @@ export default function App() {
     setCustomRecipes(prev => {
       const updated = [...prev, newRecipe];
       try {
-        localStorage.setItem(customRecipesKey, JSON.stringify(updated));
+        localStorage.setItem(GLOBAL_CUSTOM_RECIPES_KEY, JSON.stringify(updated));
       } catch (e) {
-        console.error("Failed to save custom recipe to localStorage", e);
+        console.error('Failed to save custom recipe to localStorage', e);
       }
       return updated;
     });
+
+    setIngredientLibrary(prev => {
+      const updated = mergeCustomIngredients(prev, newRecipe.ingredients.map(ing => ing.name));
+      localStorage.setItem(INGREDIENT_LIBRARY_KEY, JSON.stringify(updated));
+      return updated;
+    });
     
-    // Redirect to detail view of new recipe
     setActivePage(`recipe-detail-${newRecipe.id}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteCustomRecipe = (recipeId) => {
+    setCustomRecipes(prev => {
+      const updated = prev.filter(recipe => recipe.id !== recipeId);
+      try {
+        localStorage.setItem(GLOBAL_CUSTOM_RECIPES_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to delete custom recipe', e);
+      }
+      return updated;
+    });
+  };
+
+  const handleDeleteIngredient = (ingredientName) => {
+    setIngredientLibrary(prev => {
+      const updated = prev.filter(item => item.toLowerCase() !== ingredientName.toLowerCase());
+      try {
+        localStorage.setItem(INGREDIENT_LIBRARY_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Failed to delete ingredient', e);
+      }
+      return updated;
+    });
   };
 
   // Log in user
@@ -142,6 +205,7 @@ export default function App() {
           setSearchQuery={setRecipesSearch}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          ingredientLibrary={ingredientLibrary}
         />
       );
     }
@@ -204,6 +268,9 @@ export default function App() {
           onLogin={handleLogin}
           onLogout={handleLogout}
           setActivePage={setActivePage}
+          onDeleteCustomRecipe={handleDeleteCustomRecipe}
+          ingredientLibrary={ingredientLibrary}
+          onDeleteIngredient={handleDeleteIngredient}
         />
       );
     }

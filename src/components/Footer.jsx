@@ -12,7 +12,7 @@ export default function Footer({ setActivePage }) {
       <div className="container footer-grid">
         <div>
           <div className="footer-brand" onClick={() => handleNavClick('home')} style={{ cursor: 'pointer' }}>
-            Lasa<span>Pilipinas</span>
+            Luto mo,<span> Luto ko!</span>
           </div>
           <p className="footer-desc">
             Celebrating the culinary heritage and rich agricultural diversity of the Philippine islands. Discover recipes, regional traditions, and flavor stories from across the archipelago.
@@ -78,7 +78,7 @@ export default function Footer({ setActivePage }) {
       </div>
 
       <div className="container footer-bottom">
-        <p>&copy; {new Date().getFullYear()} Lasa ng Pilipinas. All rights reserved. Sourced from official historical commissions.</p>
+        <p>&copy; {new Date().getFullYear()} Luto mo, Luto ko! All rights reserved.</p>
       </div>
     </footer>
   );
