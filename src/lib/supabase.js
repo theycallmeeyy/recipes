@@ -32,6 +32,12 @@ export function normalizeSupabaseRecipe(row) {
     return null;
   }
 
+  const ingredientRows = Array.isArray(row.recipe_ingredients)
+    ? row.recipe_ingredients
+    : Array.isArray(row.ingredients)
+      ? row.ingredients
+      : [];
+
   return {
     id: row.id,
     slug: row.slug,
@@ -47,7 +53,12 @@ export function normalizeSupabaseRecipe(row) {
     difficulty: row.difficulty || 'Easy',
     image: row.image_url || 'https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=800&auto=format&fit=crop',
     tags: Array.isArray(row.tags) ? row.tags : [],
-    ingredients: Array.isArray(row.ingredients) ? row.ingredients : [],
+    ingredients: ingredientRows.map((ingredient) => ({
+      name: ingredient.name,
+      amount: ingredient.amount ?? null,
+      unit: ingredient.unit ?? '',
+      substitute: ingredient.substitute ?? ''
+    })),
     instructions: Array.isArray(row.instructions) ? row.instructions : [],
     createdBy: row.created_by || 'supabase-admin'
   };
@@ -61,7 +72,7 @@ export async function fetchRecipesFromSupabase() {
 
   const { data, error } = await supabase
     .from('recipes')
-    .select('*')
+    .select('*, recipe_ingredients(*)')
     .order('created_at', { ascending: false });
 
   if (error) {

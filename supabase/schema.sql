@@ -10,7 +10,7 @@ create table if not exists public.profiles (
 );
 
 create table if not exists public.recipes (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key,
   slug text not null unique,
   name text not null,
   description text not null,
@@ -31,7 +31,7 @@ create table if not exists public.recipes (
 
 create table if not exists public.recipe_ingredients (
   id uuid primary key default gen_random_uuid(),
-  recipe_id uuid not null references public.recipes(id) on delete cascade,
+  recipe_id text not null references public.recipes(id) on delete cascade,
   name text not null,
   amount numeric,
   unit text,
@@ -42,7 +42,7 @@ create table if not exists public.recipe_ingredients (
 create table if not exists public.favorites (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  recipe_id uuid not null references public.recipes(id) on delete cascade,
+  recipe_id text not null references public.recipes(id) on delete cascade,
   created_at timestamptz not null default now(),
   unique (user_id, recipe_id)
 );
