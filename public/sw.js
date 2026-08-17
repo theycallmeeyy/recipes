@@ -1,9 +1,12 @@
 const CACHE_NAME = 'lasa-ng-pilipinas-v1';
-const STATIC_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icons.svg', '/favicon.svg'];
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons.svg', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(APP_SHELL.map((asset) => cache.add(asset))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -27,21 +30,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__')) {
+    return;
+  }
+
+  const isNavigation = event.request.mode === 'navigate';
+  const isCacheableAsset = ['document', 'script', 'style', 'font', 'image', 'manifest'].includes(event.request.destination) || isNavigation;
+
+  if (!isCacheableAsset) {
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.ok) {
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(event.request, networkResponse.clone()).catch(() => {}))
+            .catch(() => {});
+        }
 
-      return fetch(event.request).then((networkResponse) => {
-        const copy = networkResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         return networkResponse;
-      }).catch(() => caches.match('/index.html'));
-    })
+      })
+      .catch(async () => {
+        const cachedResponse = await caches.match(event.request);
+
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        if (isNavigation) {
+          return caches.match('/index.html') || Response.error();
+        }
+
+        return Response.error();
+      })
   );
 });

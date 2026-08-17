@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Save, AlertCircle, Camera, Link, X } from 'lucide-react';
+import { buildRecipeId } from '../data/recipeService';
 
 export default function AddRecipe({ onAddRecipe, currentUser }) {
   // Main form states
@@ -111,12 +112,14 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
       return;
     }
 
-    // Build the recipe object
-    const id = `custom-${Date.now()}`;
+    // Build the recipe object with deterministic identifiers so recipe IDs stay stable.
     const slug = name
+      .trim()
       .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
+      .replace(/(^-|-$)/g, '') || 'custom-recipe';
 
     const parsedIngredients = validIngredients.map(ing => ({
       name: ing.name.trim(),
@@ -126,7 +129,13 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
     }));
 
     const newRecipe = {
-      id,
+      id: buildRecipeId({
+        name: name.trim(),
+        slug,
+        category,
+        region,
+        subRegion: subRegion.trim() || undefined
+      }),
       name: name.trim(),
       slug,
       description: description.trim(),

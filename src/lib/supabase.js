@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { buildRecipeId } from '../data/recipeService';
 
 // Browser/client-side integration must only use the Supabase publishable anon key.
 // Never bundle the service-role/secret key into Vite frontend code or VITE_* vars.
@@ -90,8 +91,8 @@ export async function saveRecipeToSupabase(recipe) {
   }
 
   const normalizedRecipe = {
-    id: recipe.id || crypto.randomUUID(),
-    slug: recipe.slug || recipe.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `recipe-${Date.now()}`,
+    id: buildRecipeId(recipe),
+    slug: recipe.slug || recipe.name?.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'recipe',
     name: recipe.name,
     description: recipe.description,
     category: recipe.category || 'Main Dishes',
