@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
+import { registerUser, signInUser } from '../lib/auth';
 
 export default function Profile({ recipes, favorites, onToggleFavorite, currentUser, onLogin, onLogout, setActivePage }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
@@ -30,7 +31,7 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
     setPassword('');
   }, [authMode]);
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
 
@@ -39,55 +40,23 @@ export default function Profile({ recipes, favorites, onToggleFavorite, currentU
       return;
     }
 
-    // Load registered users database
-    let registeredUsers = [];
     try {
-      const savedUsers = localStorage.getItem('filipino_users');
-      if (savedUsers) {
-        registeredUsers = JSON.parse(savedUsers);
-      }
-    } catch (err) {
-      console.error(err);
-    }
+      let user;
 
-    if (authMode === 'signup') {
-      if (!username.trim()) {
-        setErrorMessage('Username is required.');
-        return;
-      }
-      
-      const userExists = registeredUsers.some(u => u.email.toLowerCase() === email.toLowerCase().trim());
-      if (userExists) {
-        setErrorMessage('An account with this email already exists.');
-        return;
+      if (authMode === 'signup') {
+        if (!username.trim()) {
+          setErrorMessage('Username is required.');
+          return;
+        }
+
+        user = await registerUser({ username, email, password });
+      } else {
+        user = await signInUser({ email, password });
       }
 
-      // Register new user locally
-      const newUser = {
-        username: username.trim(),
-        email: email.toLowerCase().trim(),
-        password: password, // For simplicity of mock, storing plain text in localStorage
-        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
-      };
-
-      const updatedUsers = [...registeredUsers, newUser];
-      localStorage.setItem('filipino_users', JSON.stringify(updatedUsers));
-
-      // Trigger login callback
-      onLogin(newUser);
-    } else {
-      // Login check
-      const user = registeredUsers.find(
-        u => u.email.toLowerCase() === email.toLowerCase().trim() && u.password === password
-      );
-
-      if (!user) {
-        setErrorMessage('Invalid email or password.');
-        return;
-      }
-
-      // Trigger login callback
       onLogin(user);
+    } catch (error) {
+      setErrorMessage(error.message || 'Authentication failed.');
     }
   };
 
