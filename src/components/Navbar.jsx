@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { 
   Menu, X, Heart, Compass, User, Home, 
   BookOpen, Map, LayoutGrid, PlusCircle, 
-  Info, Mail, Instagram, Send 
+  Info, Mail, Instagram, Send, ShieldCheck 
 } from 'lucide-react';
+import { isAdminUser } from '../lib/auth';
 
 export default function Navbar({ activePage, setActivePage, favoriteCount, currentUser }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -15,6 +16,7 @@ export default function Navbar({ activePage, setActivePage, favoriteCount, curre
     { id: 'categories', label: 'Categories', icon: <LayoutGrid size={18} /> },
     { id: 'favorites', label: 'Favorites', icon: <Heart size={18} />, badgeCount: favoriteCount },
     { id: 'add-recipe', label: 'Add Recipe', icon: <PlusCircle size={18} /> },
+    ...(currentUser && isAdminUser(currentUser) ? [{ id: 'admin', label: 'Admin', icon: <ShieldCheck size={18} /> }] : []),
     { id: 'about', label: 'About', icon: <Info size={18} /> }
   ];
 

@@ -13,7 +13,10 @@ import AddRecipe from './pages/AddRecipe';
 import Profile from './pages/Profile';
 import About from './pages/About';
 
-import { recipes as staticRecipes } from './data/recipes';
+import { getRecipeCatalog } from './data/recipeService';
+import AdminDashboard from './pages/AdminDashboard';
+import { ensureLocalAdminAccount, isAdminUser, setCurrentUser as setStoredCurrentUser, sanitizeUser } from './lib/auth';
+import { isSupabaseEnabled, fetchRecipesFromSupabase, saveRecipeToSupabase, deleteRecipeFromSupabase } from './lib/supabase';
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
@@ -39,16 +42,29 @@ export default function App() {
     ? `filipino_custom_recipes_${currentUser.email}` 
     : 'filipino_custom_recipes_guest';
 
-  // 1. Initial Mount: Load active session if it exists
+  // 1. Initial Mount: seed the admin account and load active session if it exists
   useEffect(() => {
-    try {
-      const activeUser = localStorage.getItem('filipino_active_user');
-      if (activeUser) {
-        setCurrentUser(JSON.parse(activeUser));
+    const initializeAuth = async () => {
+      try {
+        await ensureLocalAdminAccount();
+        const activeUser = localStorage.getItem('filipino_active_user');
+        if (activeUser) {
+          const parsedUser = JSON.parse(activeUser);
+          setCurrentUser(parsedUser);
+        }
+
+        if (isSupabaseEnabled()) {
+          const remoteRecipes = await fetchRecipesFromSupabase();
+          if (remoteRecipes.length > 0) {
+            setCustomRecipes(remoteRecipes);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to initialize auth session', e);
       }
-    } catch (e) {
-      console.error("Failed to load active user session", e);
-    }
+    };
+
+    initializeAuth();
   }, []);
 
   // 2. Load User Specific Data when currentUser session changes
@@ -81,9 +97,18 @@ export default function App() {
   };
 
   // Add a new custom recipe
-  const handleAddRecipe = (newRecipe) => {
+  const handleAddRecipe = async (newRecipe) => {
+    let savedRecipe = newRecipe;
+
+    if (isSupabaseEnabled()) {
+      savedRecipe = await saveRecipeToSupabase(newRecipe);
+    }
+
+    const finalRecipe = savedRecipe || newRecipe;
+
     setCustomRecipes(prev => {
-      const updated = [...prev, newRecipe];
+      const existing = prev.some(recipe => recipe.id === finalRecipe.id);
+      const updated = existing ? prev.map(recipe => recipe.id === finalRecipe.id ? finalRecipe : recipe) : [...prev, finalRecipe];
       try {
         localStorage.setItem(customRecipesKey, JSON.stringify(updated));
       } catch (e) {
@@ -93,28 +118,43 @@ export default function App() {
     });
     
     // Redirect to detail view of new recipe
-    setActivePage(`recipe-detail-${newRecipe.id}`);
+    setActivePage(`recipe-detail-${finalRecipe.id}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Log in user
   const handleLogin = (user) => {
-    setCurrentUser(user);
-    localStorage.setItem('filipino_active_user', JSON.stringify(user));
-    setActivePage('profile');
+    const safeUser = sanitizeUser(user);
+    setCurrentUser(safeUser);
+    setStoredCurrentUser(safeUser);
+    setActivePage(isAdminUser(safeUser) ? 'admin' : 'profile');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Log out user
   const handleLogout = () => {
     setCurrentUser(null);
+    setStoredCurrentUser(null);
     localStorage.removeItem('filipino_active_user');
     setActivePage('home');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Combine static recipes with custom user-added recipes
-  const allRecipes = [...staticRecipes, ...customRecipes];
+  // Combine the app's static catalog with user-added recipes through a shared data layer.
+  // This keeps the current UI intact while making the data model backend-ready.
+  const allRecipes = getRecipeCatalog(customRecipes);
+
+  const handleDeleteRecipe = async (recipeId) => {
+    if (isSupabaseEnabled()) {
+      await deleteRecipeFromSupabase(recipeId);
+    }
+
+    setCustomRecipes(prev => {
+      const updated = prev.filter(recipe => recipe.id !== recipeId);
+      localStorage.setItem(customRecipesKey, JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   // Render active page component
   const renderPage = () => {
@@ -190,6 +230,28 @@ export default function App() {
         <AddRecipe 
           onAddRecipe={handleAddRecipe}
           currentUser={currentUser}
+        />
+      );
+    }
+
+    if (activePage === 'admin') {
+      if (!isAdminUser(currentUser)) {
+        return (
+          <div className="container section text-center">
+            <h2>Access Denied</h2>
+            <p style={{ marginTop: '12px' }}>Only administrators may access this section.</p>
+            <button className="empty-state-btn" onClick={() => setActivePage('home')}>Return Home</button>
+          </div>
+        );
+      }
+
+      return (
+        <AdminDashboard
+          recipes={allRecipes}
+          currentUser={currentUser}
+          onDeleteRecipe={handleDeleteRecipe}
+          onLogOut={handleLogout}
+          setActivePage={setActivePage}
         />
       );
     }
