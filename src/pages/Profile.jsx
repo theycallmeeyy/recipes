@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle, Trash2, Shield } from 'lucide-react';
+import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle, Trash2, Shield, Loader } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
+import { signUpWithEmail, signInWithEmail } from '../lib/supabase';
 
 export default function Profile({
   recipes,
   favorites,
   onToggleFavorite,
   currentUser,
-  onLogin,
+  onSetUser,
   onLogout,
   setActivePage,
   onDeleteCustomRecipe,
@@ -15,100 +16,91 @@ export default function Profile({
   onDeleteIngredient
 }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
-  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [pendingRecipeDelete, setPendingRecipeDelete] = useState(null);
   const [pendingIngredientDelete, setPendingIngredientDelete] = useState(null);
   
   // Active tab on Profile Dashboard
   const [activeTab, setActiveTab] = useState('recipes'); // 'recipes' or 'favorites'
 
-  // Filter recipes created by this user
-  const myRecipes = recipes.filter(r => 
-    r.id.startsWith('custom-') && 
-    currentUser && 
-    r.createdBy === currentUser.email
-  );
+  // Filter recipes created by this user - now using author_id from Supabase
+  const myRecipes = currentUser 
+    ? recipes.filter(r => r.authorId === currentUser.id && r.sourceType === 'user')
+    : [];
 
   // Filter recipes favorited by this user
   const myFavoriteRecipes = recipes.filter(r => favorites.includes(r.id));
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.email?.toLowerCase() === 'admin@lasapilipinas.com';
 
   // Reset error when switching auth modes
   useEffect(() => {
     setErrorMessage('');
-    setUsername('');
+    setDisplayName('');
     setEmail('');
     setPassword('');
   }, [authMode]);
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setIsLoading(true);
 
-    if (!email.trim() || !password.trim()) {
-      setErrorMessage('Please fill in all credentials.');
-      return;
-    }
-
-    // Load registered users database
-    let registeredUsers = [];
     try {
-      const savedUsers = localStorage.getItem('filipino_users');
-      if (savedUsers) {
-        registeredUsers = JSON.parse(savedUsers);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-
-    if (authMode === 'signup') {
-      if (!username.trim()) {
-        setErrorMessage('Username is required.');
-        return;
-      }
-      
-      const userExists = registeredUsers.some(u => u.email.toLowerCase() === email.toLowerCase().trim());
-      if (userExists) {
-        setErrorMessage('An account with this email already exists.');
+      if (!email.trim() || !password.trim()) {
+        setErrorMessage('Please fill in all required fields.');
         return;
       }
 
-      // Register new user locally
-      const newUser = {
-        username: username.trim(),
-        email: email.toLowerCase().trim(),
-        password: password, // For simplicity of mock, storing plain text in localStorage
-        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' })
-      };
+      if (authMode === 'signup') {
+        if (!displayName.trim()) {
+          setErrorMessage('Display name is required.');
+          return;
+        }
 
-      const updatedUsers = [...registeredUsers, newUser];
-      localStorage.setItem('filipino_users', JSON.stringify(updatedUsers));
+        // Sign up with Supabase
+        const { user, session, error } = await signUpWithEmail(email.trim(), password);
+        
+        if (error) {
+          setErrorMessage(error.message || 'Sign up failed. Please try again.');
+          return;
+        }
 
-      // Trigger login callback
-      onLogin(newUser);
-    } else {
-      // Login check
-      const user = registeredUsers.find(
-        u => u.email.toLowerCase() === email.toLowerCase().trim() && u.password === password
-      );
+        if (user) {
+          // User created successfully, now set the user in App state
+          onSetUser(user);
+          setActivePage('profile');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      } else {
+        // Sign in with Supabase
+        const { user, session, error } = await signInWithEmail(email.trim(), password);
+        
+        if (error) {
+          setErrorMessage(error.message || 'Invalid email or password.');
+          return;
+        }
 
-      if (!user) {
-        setErrorMessage('Invalid email or password.');
-        return;
+        if (user) {
+          onSetUser(user);
+          setActivePage('profile');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
-
-      // Trigger login callback
-      onLogin(user);
+    } catch (error) {
+      console.error('Auth error:', error);
+      setErrorMessage(error.message || 'An error occurred. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const getAvatarLetter = () => {
     if (!currentUser) return '';
-    const name = currentUser.username || currentUser.email;
-    return name.charAt(0).toUpperCase();
+    const name = currentUser.user_metadata?.display_name || currentUser.email;
+    return (name?.charAt(0) || '').toUpperCase();
   };
 
   const handleRecipeDeleteConfirm = () => {
@@ -135,7 +127,7 @@ export default function Profile({
             </h3>
             <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
               {pendingRecipeDelete
-                ? `Are you sure you want to remove "${pendingRecipeDelete.name}" from the public recipe catalog? This action cannot be undone.`
+                ? `Are you sure you want to remove "${pendingRecipeDelete.name}"? This action cannot be undone.`
                 : `Remove "${pendingIngredientDelete}" from the ingredient library? It will no longer appear in recipe filters.`}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
@@ -183,13 +175,14 @@ export default function Profile({
             <form onSubmit={handleAuthSubmit} className="auth-form">
               {authMode === 'signup' && (
                 <div className="form-group">
-                  <label className="form-label">Username</label>
+                  <label className="form-label">Display Name</label>
                   <input 
                     type="text" 
                     className="form-input"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g., AaronCano"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="e.g., Aaron Cano"
+                    disabled={isLoading}
                   />
                 </div>
               )}
@@ -202,6 +195,7 @@ export default function Profile({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
+                  disabled={isLoading}
                 />
               </div>
 
@@ -213,12 +207,22 @@ export default function Profile({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  disabled={isLoading}
                 />
               </div>
 
-              <button type="submit" className="auth-submit-btn flex" style={{ alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                {authMode === 'login' ? <LogIn size={18} /> : <UserPlus size={18} />}
-                <span>{authMode === 'login' ? 'Access Account' : 'Register Account'}</span>
+              <button type="submit" className="auth-submit-btn flex" style={{ alignItems: 'center', justifyContent: 'center', gap: '8px' }} disabled={isLoading}>
+                {isLoading ? (
+                  <>
+                    <Loader size={18} style={{ animation: 'spin 1s linear infinite' }} />
+                    <span>{authMode === 'login' ? 'Signing in...' : 'Creating account...'}</span>
+                  </>
+                ) : (
+                  <>
+                    {authMode === 'login' ? <LogIn size={18} /> : <UserPlus size={18} />}
+                    <span>{authMode === 'login' ? 'Access Account' : 'Register Account'}</span>
+                  </>
+                )}
               </button>
             </form>
           </div>
@@ -234,11 +238,11 @@ export default function Profile({
                 {getAvatarLetter()}
               </div>
               <div className="profile-details">
-                <h2>{currentUser.username}</h2>
+                <h2>{currentUser.user_metadata?.display_name || currentUser.email?.split('@')[0]}</h2>
                 <p>{currentUser.email}</p>
                 <p style={{ marginTop: '4px', fontSize: '13px' }} className="flex">
                   <ShieldCheck size={14} style={{ color: 'var(--primary)', marginRight: '4px' }} />
-                  <span>{isAdmin ? 'Administrator access' : `Member since ${currentUser.memberSince}`}</span>
+                  <span>Member since {new Date(currentUser.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long' })}</span>
                 </p>
               </div>
             </div>
@@ -248,56 +252,6 @@ export default function Profile({
               <span>Log Out</span>
             </button>
           </div>
-
-          {isAdmin && (
-            <div className="about-dish-panel" style={{ padding: '28px', marginBottom: '20px', background: 'linear-gradient(135deg, rgba(146, 53, 35, 0.08), rgba(255,255,255,0.02))', border: '1px solid rgba(146, 53, 35, 0.2)' }}>
-              <div className="flex" style={{ alignItems: 'center', gap: '8px', marginBottom: '18px' }}>
-                <Shield size={18} style={{ color: 'var(--primary)' }} />
-                <h3 style={{ margin: 0, color: 'var(--primary)' }}>Admin Controls</h3>
-              </div>
-
-              <div style={{ display: 'grid', gap: '20px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '16px' }}>
-                  <h4 style={{ margin: '0 0 12px' }}>Review submitted recipes</h4>
-                  <div style={{ display: 'grid', gap: '10px' }}>
-                    {recipes.filter(recipe => recipe.id.startsWith('custom-')).length > 0 ? (
-                      recipes.filter(recipe => recipe.id.startsWith('custom-')).map(recipe => (
-                        <div key={recipe.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', alignItems: 'center', background: 'var(--bg-main)', border: '1px solid var(--border-color)', padding: '10px 12px', borderRadius: '8px' }}>
-                          <div>
-                            <strong>{recipe.name}</strong>
-                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{recipe.createdBy || 'guest'}</div>
-                          </div>
-                          <button type="button" className="action-btn" onClick={() => setPendingRecipeDelete(recipe)} style={{ background: '#a33b3b', borderColor: '#a33b3b', color: '#fff' }}>
-                            <Trash2 size={14} /> Remove
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <p style={{ margin: 0, color: 'var(--text-muted)' }}>No custom recipes pending review.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '16px' }}>
-                  <h4 style={{ margin: '0 0 12px' }}>Ingredient library</h4>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {ingredientLibrary.length > 0 ? (
-                      ingredientLibrary.map(item => (
-                        <span key={item} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '999px', padding: '6px 10px', fontSize: '12px' }}>
-                          {item}
-                          <button type="button" onClick={() => setPendingIngredientDelete(item)} aria-label={`Remove ${item}`} style={{ border: 'none', background: 'transparent', color: 'var(--secondary)', cursor: 'pointer', padding: 0 }}>
-                            <Trash2 size={12} />
-                          </button>
-                        </span>
-                      ))
-                    ) : (
-                      <p style={{ margin: 0, color: 'var(--text-muted)' }}>No saved ingredient entries yet.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* Tab Navigation */}
           <div className="profile-tabs-nav">

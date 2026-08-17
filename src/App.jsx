@@ -14,38 +14,20 @@ import Profile from './pages/Profile';
 import About from './pages/About';
 
 import { recipes as staticRecipes } from './data/recipes';
+import { fetchRecipeCatalog, supabase, getCurrentUser, signOut } from './lib/supabase';
 import { mergeCustomIngredients } from './utils/moderation';
 
 const GLOBAL_CUSTOM_RECIPES_KEY = 'filipino_global_custom_recipes';
 const INGREDIENT_LIBRARY_KEY = 'filipino_ingredient_library';
-const ADMIN_EMAIL = 'admin@lasapilipinas.com';
-const ADMIN_PASSWORD = 'admin123';
-
-const ensureAdminSeed = () => {
-  try {
-    const savedUsers = JSON.parse(localStorage.getItem('filipino_users') || '[]');
-    const alreadyExists = savedUsers.some(user => user.email.toLowerCase() === ADMIN_EMAIL);
-
-    if (!alreadyExists) {
-      savedUsers.push({
-        username: 'Admin',
-        email: ADMIN_EMAIL,
-        password: ADMIN_PASSWORD,
-        memberSince: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long' }),
-        role: 'admin'
-      });
-      localStorage.setItem('filipino_users', JSON.stringify(savedUsers));
-    }
-  } catch (e) {
-    console.error('Failed to seed admin account', e);
-  }
-};
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
   const [favorites, setFavorites] = useState([]);
   const [customRecipes, setCustomRecipes] = useState([]);
+  const [dbRecipes, setDbRecipes] = useState([]);
   const [ingredientLibrary, setIngredientLibrary] = useState([]);
+  const [recipesLoading, setRecipesLoading] = useState(true);
+  const [recipesError, setRecipesError] = useState('');
   
   // User Authentication State
   const [currentUser, setCurrentUser] = useState(null);
@@ -63,22 +45,54 @@ export default function App() {
     : 'filipino_recipe_favorites_guest';
 
   useEffect(() => {
-    ensureAdminSeed();
+    let isMounted = true;
 
-    try {
-      const activeUser = localStorage.getItem('filipino_active_user');
-      if (activeUser) {
-        setCurrentUser(JSON.parse(activeUser));
+    const initializeApp = async () => {
+      try {
+        setRecipesLoading(true);
+        const result = await fetchRecipeCatalog();
+        if (!isMounted) return;
+        setDbRecipes(result.recipes || []);
+        setRecipesError('');
+      } catch (e) {
+        if (!isMounted) return;
+        console.error('Failed to load recipe catalog from Supabase', e);
+        setDbRecipes(staticRecipes);
+        setRecipesError('The recipe catalog is temporarily unavailable. Showing the saved local collection.');
+      } finally {
+        if (isMounted) setRecipesLoading(false);
       }
 
-      const savedCustom = localStorage.getItem(GLOBAL_CUSTOM_RECIPES_KEY);
-      setCustomRecipes(savedCustom ? JSON.parse(savedCustom) : []);
+      // Check for existing Supabase session
+      if (supabase) {
+        try {
+          const user = await getCurrentUser();
+          if (!isMounted) return;
+          if (user) {
+            setCurrentUser(user);
+          }
+        } catch (error) {
+          console.error('Failed to restore user session:', error);
+        }
+      }
 
-      const savedIngredients = localStorage.getItem(INGREDIENT_LIBRARY_KEY);
-      setIngredientLibrary(savedIngredients ? JSON.parse(savedIngredients) : []);
-    } catch (e) {
-      console.error('Failed to load app storage', e);
-    }
+      // Load local data
+      try {
+        const savedCustom = localStorage.getItem(GLOBAL_CUSTOM_RECIPES_KEY);
+        setCustomRecipes(savedCustom ? JSON.parse(savedCustom) : []);
+
+        const savedIngredients = localStorage.getItem(INGREDIENT_LIBRARY_KEY);
+        setIngredientLibrary(savedIngredients ? JSON.parse(savedIngredients) : []);
+      } catch (e) {
+        console.error('Failed to load app storage', e);
+      }
+    };
+
+    initializeApp();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -160,24 +174,40 @@ export default function App() {
     });
   };
 
-  // Log in user
-  const handleLogin = (user) => {
+  // Handle user session update (called after successful auth)
+  const handleSetUser = (user) => {
     setCurrentUser(user);
-    localStorage.setItem('filipino_active_user', JSON.stringify(user));
-    setActivePage('profile');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Navigation to profile is handled by Profile component after successful auth
   };
 
   // Log out user
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem('filipino_active_user');
-    setActivePage('home');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleLogout = async () => {
+    try {
+      if (supabase) {
+        await signOut();
+      }
+      setCurrentUser(null);
+      setActivePage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      console.error('Sign out failed:', error);
+    }
   };
 
-  // Combine static recipes with custom user-added recipes
-  const allRecipes = [...staticRecipes, ...customRecipes];
+  // Combine database-backed recipes with any custom user-added recipes.
+  const allRecipes = [...dbRecipes, ...customRecipes];
+
+  if (recipesLoading && allRecipes.length === 0) {
+    return (
+      <div className="container section text-center">
+        <div className="empty-state" style={{ marginTop: '48px' }}>
+          <div className="empty-state-icon" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>⏳</div>
+          <h3>Loading Recipes</h3>
+          <p>Fetching the latest Filipino recipe collection from the database.</p>
+        </div>
+      </div>
+    );
+  }
 
   // Render active page component
   const renderPage = () => {
@@ -265,7 +295,7 @@ export default function App() {
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
           currentUser={currentUser}
-          onLogin={handleLogin}
+          onSetUser={handleSetUser}
           onLogout={handleLogout}
           setActivePage={setActivePage}
           onDeleteCustomRecipe={handleDeleteCustomRecipe}
@@ -311,6 +341,15 @@ export default function App() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      {recipesError && allRecipes.length === 0 && (
+        <div className="container" style={{ paddingTop: '16px' }}>
+          <div className="empty-state" style={{ margin: '0 auto', maxWidth: '720px' }}>
+            <h3>Recipe feed unavailable</h3>
+            <p>{recipesError}</p>
+          </div>
+        </div>
+      )}
+
       <Navbar 
         activePage={activePage} 
         setActivePage={setActivePage} 
