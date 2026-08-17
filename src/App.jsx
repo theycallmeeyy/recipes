@@ -13,7 +13,7 @@ import AddRecipe from './pages/AddRecipe';
 import Profile from './pages/Profile';
 import About from './pages/About';
 
-import { recipes as staticRecipes } from './data/recipes';
+import { getRecipeCatalog } from './data/recipeService';
 
 export default function App() {
   const [activePage, setActivePage] = useState('home');
@@ -113,8 +113,9 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Combine static recipes with custom user-added recipes
-  const allRecipes = [...staticRecipes, ...customRecipes];
+  // Combine the app's static catalog with user-added recipes through a shared data layer.
+  // This keeps the current UI intact while making the data model backend-ready.
+  const allRecipes = getRecipeCatalog(customRecipes);
 
   // Render active page component
   const renderPage = () => {
