@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle, Trash2, Shield, Loader } from 'lucide-react';
+import { User, LogIn, UserPlus, Heart, BookOpen, LogOut, ShieldCheck, AlertCircle, Trash2, Shield, Loader, Eye, EyeOff } from 'lucide-react';
 import RecipeCard from '../components/RecipeCard';
 import { signUpWithEmail, signInWithEmail } from '../lib/supabase';
 
@@ -19,6 +19,7 @@ export default function Profile({
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [pendingRecipeDelete, setPendingRecipeDelete] = useState(null);
@@ -41,6 +42,7 @@ export default function Profile({
     setDisplayName('');
     setEmail('');
     setPassword('');
+    setShowPassword(false);
   }, [authMode]);
 
   const handleAuthSubmit = async (e) => {
@@ -204,14 +206,38 @@ export default function Profile({
 
               <div className="form-group">
                 <label className="form-label">Password</label>
-                <input 
-                  type="password" 
-                  className="form-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  disabled={isLoading}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input 
+                    type={showPassword ? 'text' : 'password'}
+                    className="form-input"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    disabled={isLoading}
+                    style={{ paddingRight: '44px' }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
               </div>
 
               <button type="submit" className="auth-submit-btn flex" style={{ alignItems: 'center', justifyContent: 'center', gap: '8px' }} disabled={isLoading}>

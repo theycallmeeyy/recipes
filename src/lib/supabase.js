@@ -1,8 +1,26 @@
 import { createClient } from '@supabase/supabase-js';
 import { recipes as staticRecipes } from '../data/recipes';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const resolveSupabaseEnvValue = (...candidates) => {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return '';
+};
+
+const supabaseUrl = resolveSupabaseEnvValue(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.SUPABASE_URL,
+  typeof window !== 'undefined' ? window.__SUPABASE_URL__ : ''
+);
+
+const supabaseAnonKey = resolveSupabaseEnvValue(
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  import.meta.env.SUPABASE_ANON_KEY,
+  typeof window !== 'undefined' ? window.__SUPABASE_ANON_KEY__ : ''
+);
 
 export const supabase = supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, {
