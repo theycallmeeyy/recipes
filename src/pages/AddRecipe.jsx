@@ -3,6 +3,9 @@ import { Plus, Trash2, Save, AlertCircle, Camera, Link, X } from 'lucide-react';
 import { isSensitiveImageCandidate } from '../utils/moderation';
 
 export default function AddRecipe({ onAddRecipe, currentUser }) {
+  const MAX_UPLOAD_FILE_SIZE = 100 * 1024 * 1024;
+  const ALLOWED_UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'application/pdf'];
+
   // Main form states
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -33,12 +36,25 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 1500000) {
-      setErrorMessage('The chosen image is too large. Please select or take a photo under 1.5MB to ensure it saves correctly offline.');
+    const fileExt = file.name.split('.').pop()?.toLowerCase();
+    const isAllowedFileType = ALLOWED_UPLOAD_TYPES.includes(file.type) || ['png', 'jpg', 'jpeg', 'pdf'].includes(fileExt || '');
+
+    if (!isAllowedFileType) {
+      setErrorMessage('The chosen file type is not supported. Please upload a PNG, JPG, JPEG, or PDF.');
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_FILE_SIZE) {
+      setErrorMessage('The chosen file is too large. Please select a PNG, JPG, JPEG, or PDF under 100MB.');
       return;
     }
 
     setUploadedImageFile(file);
+
+    if (file.type === 'application/pdf' || fileExt === 'pdf') {
+      setImageUrl('');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -295,12 +311,28 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
                             <X size={14} />
                           </button>
                         </div>
+                      ) : uploadedImageFile && (uploadedImageFile.type === 'application/pdf' || (uploadedImageFile.name && uploadedImageFile.name.toLowerCase().endsWith('.pdf'))) ? (
+                        <div className="recipe-form-image-preview" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', background: 'linear-gradient(135deg, #f5f5f0, #eef2f7)' }}>
+                          <div style={{ fontSize: '32px', marginBottom: '8px' }}>📄</div>
+                          <div style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{uploadedImageFile.name}</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setImageUrl('');
+                              setUploadedImageFile(null);
+                            }}
+                            style={{ position: 'absolute', top: '8px', right: '8px', width: '30px', height: '30px', borderRadius: '50%', backgroundColor: 'rgba(36,29,26,0.8)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer' }}
+                            title="Remove File"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
                       ) : (
                         <div>
                           <input 
                             type="file" 
                             id="recipe-image-upload" 
-                            accept="image/*"
+                            accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,image/jpg,application/pdf"
                             onChange={handleImageFileChange}
                             style={{ display: 'none' }}
                           />
@@ -309,7 +341,7 @@ export default function AddRecipe({ onAddRecipe, currentUser }) {
                             className="flex action-btn recipe-form-upload-box"
                           >
                             <Camera size={18} />
-                            <span>Capture Photo / Choose From Gallery</span>
+                            <span>Upload PNG, JPG, JPEG, or PDF</span>
                           </label>
                         </div>
                       )}
