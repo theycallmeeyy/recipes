@@ -26,8 +26,11 @@ export default function Navbar({ activePage, setActivePage, favoriteCount, curre
 
   const getAvatarLetter = () => {
     if (!currentUser) return 'G';
-    const name = currentUser.username || currentUser.email;
-    return name.charAt(0).toUpperCase();
+    const name = currentUser.user_metadata?.display_name
+      || currentUser.user_metadata?.full_name
+      || currentUser.email
+      || 'Chef';
+    return String(name).charAt(0).toUpperCase();
   };
 
   return (
@@ -110,7 +113,12 @@ export default function Navbar({ activePage, setActivePage, favoriteCount, curre
           <div className="drawer-profile-info">
             {currentUser ? (
               <>
-                <div className="drawer-profile-name">{currentUser.username}</div>
+                <div className="drawer-profile-name">
+                  {currentUser.user_metadata?.display_name
+                    || currentUser.user_metadata?.full_name
+                    || currentUser.email?.split('@')[0]
+                    || 'Home Chef'}
+                </div>
                 <div className="drawer-profile-status">Home Chef</div>
                 <div className="drawer-profile-btn" onClick={() => handleNavClick('profile')}>View Profile</div>
               </>

@@ -14,8 +14,29 @@ export default function RecipeCard({ recipe, isFavorite, onToggleFavorite, onCli
     onToggleFavorite(recipe.id);
   };
 
+  const handleCardClick = (e) => {
+    if (onClick) {
+      onClick(e);
+    }
+  };
+
+  const handleCardKeyDown = (e) => {
+    if (!onClick) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick(e);
+    }
+  };
+
   return (
-    <div className="recipe-card" onClick={onClick} style={{ cursor: 'pointer' }}>
+    <div
+      className="recipe-card"
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      style={{ cursor: onClick ? 'pointer' : 'default' }}
+    >
       <div className="recipe-card-image-wrapper">
         <img src={image} alt={name} className="recipe-card-img" loading="lazy" />
         <span className="recipe-card-badge">{category}</span>

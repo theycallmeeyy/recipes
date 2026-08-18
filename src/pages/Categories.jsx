@@ -2,7 +2,7 @@ import React from 'react';
 import RecipeCard from '../components/RecipeCard';
 import { BookOpen, Coffee, Soup, Dessert, Flame } from 'lucide-react';
 
-export default function Categories({ recipes, activePage, setActivePage, selectedCategory, setSelectedCategory, favorites, onToggleFavorite }) {
+export default function Categories({ recipes, setActivePage, selectedCategory, setSelectedCategory, favorites, onToggleFavorite, onOpenRecipe }) {
   const categoriesList = [
     'Main Dishes',
     'Noodles & Rice',
@@ -117,10 +117,7 @@ export default function Categories({ recipes, activePage, setActivePage, selecte
                 recipe={recipe}
                 isFavorite={favorites.includes(recipe.id)}
                 onToggleFavorite={onToggleFavorite}
-                onClick={() => {
-                  setActivePage(`recipe-detail-${recipe.id}`);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => onOpenRecipe(recipe.id)}
               />
             ))}
           </div>

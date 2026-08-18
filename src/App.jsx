@@ -14,7 +14,7 @@ import Profile from './pages/Profile';
 import About from './pages/About';
 
 import { recipes as staticRecipes } from './data/recipes';
-import { fetchRecipeCatalog, supabase, getCurrentUser, signOut } from './lib/supabase';
+import { fetchRecipeCatalog, supabase, getCurrentUser, signOut, uploadRecipeImage, createUserRecipe } from './lib/supabase';
 import { mergeCustomIngredients } from './utils/moderation';
 
 const GLOBAL_CUSTOM_RECIPES_KEY = 'filipino_global_custom_recipes';
@@ -47,6 +47,18 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
 
+    const syncSharedCustomRecipes = () => {
+      try {
+        const savedCustom = localStorage.getItem(GLOBAL_CUSTOM_RECIPES_KEY);
+        const parsedCustoms = savedCustom ? JSON.parse(savedCustom) : [];
+        if (isMounted) {
+          setCustomRecipes(parsedCustoms);
+        }
+      } catch (e) {
+        console.error('Failed to load app storage', e);
+      }
+    };
+
     const initializeApp = async () => {
       try {
         setRecipesLoading(true);
@@ -78,8 +90,7 @@ export default function App() {
 
       // Load local data
       try {
-        const savedCustom = localStorage.getItem(GLOBAL_CUSTOM_RECIPES_KEY);
-        setCustomRecipes(savedCustom ? JSON.parse(savedCustom) : []);
+        syncSharedCustomRecipes();
 
         const savedIngredients = localStorage.getItem(INGREDIENT_LIBRARY_KEY);
         setIngredientLibrary(savedIngredients ? JSON.parse(savedIngredients) : []);
@@ -90,8 +101,17 @@ export default function App() {
 
     initializeApp();
 
+    const handleStorageSync = () => {
+      syncSharedCustomRecipes();
+    };
+
+    window.addEventListener('storage', handleStorageSync);
+    window.addEventListener('filipino-custom-recipes-updated', handleStorageSync);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener('filipino-custom-recipes-updated', handleStorageSync);
     };
   }, []);
 
@@ -129,11 +149,65 @@ export default function App() {
   };
 
   // Add a new custom recipe
-  const handleAddRecipe = (newRecipe) => {
+  const handleAddRecipe = async (newRecipe, uploadedFile = null) => {
+    if (supabase && currentUser && uploadedFile) {
+      try {
+        const recipeId = newRecipe.id || `custom-${Date.now()}`;
+        const imageUrl = await uploadRecipeImage(currentUser.id, recipeId, uploadedFile);
+
+        const recipeToInsert = {
+          id: recipeId,
+          name: newRecipe.name,
+          slug: newRecipe.slug,
+          description: newRecipe.description,
+          image: imageUrl,
+          category: newRecipe.category,
+          region: newRecipe.region,
+          sub_region: newRecipe.subRegion || null,
+          prep_time: Number(newRecipe.prepTime || 0),
+          cook_time: Number(newRecipe.cookTime || 0),
+          total_time: Number(newRecipe.totalTime || 0),
+          servings: Number(newRecipe.servings || 4),
+          difficulty: newRecipe.difficulty || 'Easy',
+          ingredients: newRecipe.ingredients,
+          instructions: newRecipe.instructions,
+          tags: newRecipe.tags || [],
+          cultural_background: newRecipe.culturalBackground || '',
+          variations: newRecipe.variations || [],
+          source: newRecipe.source || 'User-submitted Culinary Record',
+          source_type: 'user',
+          status: 'pending',
+          author_id: currentUser.id
+        };
+
+        const savedRecipe = await createUserRecipe(currentUser.id, recipeToInsert);
+        const finalRecipe = { ...newRecipe, ...savedRecipe, image: savedRecipe.image || imageUrl };
+
+        setCustomRecipes(prev => {
+          const updated = [...prev.filter(recipe => recipe.id !== finalRecipe.id), finalRecipe];
+          localStorage.setItem(GLOBAL_CUSTOM_RECIPES_KEY, JSON.stringify(updated));
+          window.dispatchEvent(new Event('filipino-custom-recipes-updated'));
+          return updated;
+        });
+
+        setIngredientLibrary(prev => {
+          const updated = mergeCustomIngredients(prev, newRecipe.ingredients.map(ing => ing.name));
+          localStorage.setItem(INGREDIENT_LIBRARY_KEY, JSON.stringify(updated));
+          return updated;
+        });
+
+        navigateToRecipe(finalRecipe.id);
+        return;
+      } catch (error) {
+        console.error('Supabase recipe save failed, falling back to shared local storage:', error);
+      }
+    }
+
     setCustomRecipes(prev => {
       const updated = [...prev, newRecipe];
       try {
         localStorage.setItem(GLOBAL_CUSTOM_RECIPES_KEY, JSON.stringify(updated));
+        window.dispatchEvent(new Event('filipino-custom-recipes-updated'));
       } catch (e) {
         console.error('Failed to save custom recipe to localStorage', e);
       }
@@ -146,8 +220,7 @@ export default function App() {
       return updated;
     });
     
-    setActivePage(`recipe-detail-${newRecipe.id}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateToRecipe(newRecipe.id);
   };
 
   const handleDeleteCustomRecipe = (recipeId) => {
@@ -172,6 +245,12 @@ export default function App() {
       }
       return updated;
     });
+  };
+
+  const navigateToRecipe = (recipeId) => {
+    if (!recipeId) return;
+    setActivePage(`recipe-detail-${recipeId}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Handle user session update (called after successful auth)
@@ -219,6 +298,7 @@ export default function App() {
           setRecipesSearch={setRecipesSearch}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          onOpenRecipe={navigateToRecipe}
           setSelectedRegion={setSelectedRegion}
           setSelectedCategory={setSelectedCategory}
         />
@@ -235,6 +315,7 @@ export default function App() {
           setSearchQuery={setRecipesSearch}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          onOpenRecipe={navigateToRecipe}
           ingredientLibrary={ingredientLibrary}
         />
       );
@@ -250,6 +331,7 @@ export default function App() {
           setSelectedRegion={setSelectedRegion}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          onOpenRecipe={navigateToRecipe}
         />
       );
     }
@@ -264,6 +346,7 @@ export default function App() {
           setSelectedCategory={setSelectedCategory}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          onOpenRecipe={navigateToRecipe}
         />
       );
     }
@@ -275,6 +358,7 @@ export default function App() {
           setActivePage={setActivePage}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
+          onOpenRecipe={navigateToRecipe}
         />
       );
     }
@@ -301,6 +385,7 @@ export default function App() {
           onDeleteCustomRecipe={handleDeleteCustomRecipe}
           ingredientLibrary={ingredientLibrary}
           onDeleteIngredient={handleDeleteIngredient}
+          onOpenRecipe={navigateToRecipe}
         />
       );
     }

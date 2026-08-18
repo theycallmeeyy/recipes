@@ -2,7 +2,7 @@ import React from 'react';
 import RecipeCard from '../components/RecipeCard';
 import { Map, MapPin, Compass } from 'lucide-react';
 
-export default function Regions({ recipes, activePage, setActivePage, selectedRegion, setSelectedRegion, favorites, onToggleFavorite }) {
+export default function Regions({ recipes, setActivePage, selectedRegion, setSelectedRegion, favorites, onToggleFavorite, onOpenRecipe }) {
   const regionsList = ['Luzon', 'Visayas', 'Mindanao'];
 
   // Regional profiles
@@ -93,10 +93,7 @@ export default function Regions({ recipes, activePage, setActivePage, selectedRe
                 recipe={recipe}
                 isFavorite={favorites.includes(recipe.id)}
                 onToggleFavorite={onToggleFavorite}
-                onClick={() => {
-                  setActivePage(`recipe-detail-${recipe.id}`);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => onOpenRecipe(recipe.id)}
               />
             ))}
           </div>

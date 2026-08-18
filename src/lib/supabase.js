@@ -16,6 +16,31 @@ export const supabase = supabaseUrl && supabaseAnonKey
 
 export const FALLBACK_RECIPE_IMAGE = 'https://images.unsplash.com/photo-1547592180-85f173990554?w=800&auto=format&fit=crop';
 
+const resolveTableName = async (tableNames) => {
+  if (!supabase) return tableNames[0];
+
+  for (const tableName of tableNames) {
+    try {
+      const { error } = await supabase.from(tableName).select('id').limit(1);
+      if (!error) return tableName;
+
+      const errorCode = String(error?.code || '').toUpperCase();
+      const errorMessage = String(error?.message || '').toLowerCase();
+      const isMissingTable = errorCode === 'PGRST205' || errorCode === '42P01' || errorMessage.includes('does not exist') || errorMessage.includes('could not find the table');
+
+      if (isMissingTable) continue;
+
+      return tableName;
+    } catch (error) {
+      const message = String(error?.message || '').toLowerCase();
+      if (message.includes('does not exist') || message.includes('could not find the table')) continue;
+      return tableNames[0];
+    }
+  }
+
+  return tableNames[0];
+};
+
 const normalizeIngredient = (ingredient) => {
   if (!ingredient) return { name: 'Ingredient', amount: null, unit: '' };
 
@@ -76,9 +101,11 @@ export const fetchRecipeCatalog = async () => {
   }
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     // Fetch all published system recipes and published user recipes
     const { data, error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .select(`
         *,
         category:category_id(name, slug),
@@ -115,8 +142,10 @@ export const fetchCommunityRecipes = async () => {
   if (!supabase) return [];
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     const { data, error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .select(`
         *,
         category:category_id(name, slug),
@@ -140,8 +169,10 @@ export const fetchUserRecipes = async (userId) => {
   if (!supabase || !userId) return [];
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     const { data, error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .select(`
         *,
         category:category_id(name, slug),
@@ -257,8 +288,10 @@ export const createUserRecipe = async (userId, recipeData) => {
   if (!supabase || !userId) throw new Error('No user ID provided');
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     const { data, error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .insert({
         ...recipeData,
         author_id: userId,
@@ -281,8 +314,10 @@ export const updateUserRecipe = async (userId, recipeId, updates) => {
   if (!supabase || !userId || !recipeId) throw new Error('Missing required parameters');
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     const { data, error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .update(updates)
       .eq('id', recipeId)
       .eq('author_id', userId)
@@ -302,8 +337,10 @@ export const deleteUserRecipe = async (userId, recipeId) => {
   if (!supabase || !userId || !recipeId) throw new Error('Missing required parameters');
 
   try {
+    const recipeTable = await resolveTableName(['recipes', 'recipe']);
+
     const { error } = await supabase
-      .from('recipes')
+      .from(recipeTable)
       .delete()
       .eq('id', recipeId)
       .eq('author_id', userId);
@@ -317,13 +354,19 @@ export const deleteUserRecipe = async (userId, recipeId) => {
 };
 
 // Sign up with email
-export const signUpWithEmail = async (email, password) => {
+export const signUpWithEmail = async (email, password, displayName = '') => {
   if (!supabase) throw new Error('Supabase not configured');
 
   try {
     const { data, error } = await supabase.auth.signUp({
       email,
-      password
+      password,
+      options: {
+        data: {
+          display_name: displayName.trim() || undefined,
+          full_name: displayName.trim() || undefined,
+        }
+      }
     });
 
     if (error) throw error;

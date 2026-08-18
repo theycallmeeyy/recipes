@@ -2,7 +2,7 @@ import React from 'react';
 import RecipeCard from '../components/RecipeCard';
 import { Heart, Search } from 'lucide-react';
 
-export default function Favorites({ recipes, setActivePage, favorites, onToggleFavorite }) {
+export default function Favorites({ recipes, setActivePage, favorites, onToggleFavorite, onOpenRecipe }) {
   const favoriteRecipes = recipes.filter(recipe => favorites.includes(recipe.id));
 
   const handleBrowseClick = () => {
@@ -27,10 +27,7 @@ export default function Favorites({ recipes, setActivePage, favorites, onToggleF
               recipe={recipe}
               isFavorite={true}
               onToggleFavorite={onToggleFavorite}
-              onClick={() => {
-                setActivePage(`recipe-detail-${recipe.id}`);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onClick={() => onOpenRecipe(recipe.id)}
             />
           ))}
         </div>

@@ -61,7 +61,7 @@ export default function Profile({
         }
 
         // Sign up with Supabase
-        const { user, session, error } = await signUpWithEmail(email.trim(), password);
+        const { user, session, error } = await signUpWithEmail(email.trim(), password, displayName.trim());
         
         if (error) {
           setErrorMessage(error.message || 'Sign up failed. Please try again.');
@@ -99,8 +99,11 @@ export default function Profile({
 
   const getAvatarLetter = () => {
     if (!currentUser) return '';
-    const name = currentUser.user_metadata?.display_name || currentUser.email;
-    return (name?.charAt(0) || '').toUpperCase();
+    const name = currentUser.user_metadata?.display_name
+      || currentUser.user_metadata?.full_name
+      || currentUser.email
+      || 'Chef';
+    return String(name).charAt(0).toUpperCase();
   };
 
   const handleRecipeDeleteConfirm = () => {
@@ -282,10 +285,7 @@ export default function Profile({
                       recipe={recipe}
                       isFavorite={favorites.includes(recipe.id)}
                       onToggleFavorite={onToggleFavorite}
-                      onClick={() => {
-                        setActivePage(`recipe-detail-${recipe.id}`);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
+                      onClick={() => onOpenRecipe(recipe.id)}
                     />
                   ))}
                 </div>
@@ -311,10 +311,7 @@ export default function Profile({
                       recipe={recipe}
                       isFavorite={true}
                       onToggleFavorite={onToggleFavorite}
-                      onClick={() => {
-                        setActivePage(`recipe-detail-${recipe.id}`);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
+                      onClick={() => onOpenRecipe(recipe.id)}
                     />
                   ))}
                 </div>

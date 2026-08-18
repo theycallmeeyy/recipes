@@ -48,9 +48,30 @@ export const loadMigrationRecipes = async () => {
   return recipes;
 };
 
+const resolveTableName = async (supabaseClient, candidates) => {
+  for (const tableName of candidates) {
+    try {
+      const { error } = await supabaseClient.from(tableName).select('id').limit(1);
+      if (!error) return tableName;
+      const errorCode = String(error?.code || '').toUpperCase();
+      const errorMessage = String(error?.message || '').toLowerCase();
+      const isMissingTable = errorCode === 'PGRST205' || errorCode === '42P01' || errorMessage.includes('does not exist') || errorMessage.includes('could not find the table');
+      if (isMissingTable) continue;
+      return tableName;
+    } catch (error) {
+      const message = String(error?.message || '').toLowerCase();
+      if (message.includes('does not exist') || message.includes('could not find the table')) continue;
+      return candidates[0];
+    }
+  }
+
+  return candidates[0];
+};
+
 const main = async () => {
   const staticRecipes = await loadMigrationRecipes();
   const supabase = initSupabaseClient();
+  const recipeTableName = await resolveTableName(supabase, ['recipes', 'recipe']);
 
   const categoryRows = [...new Set(staticRecipes.map((recipe) => recipe.category))].map((name, index) => ({
     name,
@@ -114,7 +135,7 @@ const main = async () => {
   const recipeRows = buildRecipeRows();
 
   const { error } = await supabase
-    .from('recipes')
+    .from(recipeTableName)
     .upsert(recipeRows, { onConflict: 'id' });
 
   if (error) {

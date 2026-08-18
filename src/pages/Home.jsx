@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Search, Flame, ArrowRight, Map } from 'lucide-react';
-import RecipeCard from '../components/RecipeCard';
+import { Search } from 'lucide-react';
+import RecipeCarousel from '../components/RecipeCarousel';
+import RegionCarousel from '../components/RegionCarousel';
+import CategoryCarousel from '../components/CategoryCarousel';
 
-export default function Home({ recipes, setActivePage, setRecipesSearch, setRecipesFilters, favorites, onToggleFavorite, setSelectedRegion, setSelectedCategory }) {
+export default function Home({ recipes, setActivePage, setRecipesSearch, favorites, onToggleFavorite, onOpenRecipe, setSelectedRegion, setSelectedCategory }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Settle on 6 highly featured recipes
@@ -101,102 +103,38 @@ export default function Home({ recipes, setActivePage, setRecipesSearch, setReci
       </header>
 
       {/* Categories Section */}
-      <section className="section bg-white" style={{ borderBottom: '1px solid var(--border-color)' }}>
-        <div className="container">
-          <div className="section-header text-center">
-            <h2 className="section-title">Explore by Category</h2>
-            <p className="section-subtitle" style={{ margin: '12px auto 0 auto' }}>
-              Browse through local favorites categorized by meal type—from daily mains to refreshing summer drinks.
-            </p>
-          </div>
-
-          <div className="categories-row">
-            {categories.map((cat) => (
-              <div 
-                key={cat.name} 
-                className="category-card"
-                onClick={() => handleCategoryClick(cat.name)}
-              >
-                <div className="category-icon-wrapper">
-                  <span style={{ fontSize: '32px' }}>{cat.icon}</span>
-                </div>
-                <div className="category-name">{cat.name}</div>
-                <div className="category-count">{cat.count} {cat.count === 1 ? 'Recipe' : 'Recipes'}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <CategoryCarousel
+        title="Explore by Category"
+        subtitle="Browse through local favorites categorized by meal type—from daily mains to refreshing summer drinks."
+        categories={categories}
+        onSelectCategory={handleCategoryClick}
+        ariaLabel="Explore recipe categories"
+      />
 
       {/* Featured Recipes Section */}
-      <section className="section">
-        <div className="container">
-          <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '20px' }}>
-            <div>
-              <h2 className="section-title">Featured Recipes</h2>
-              <p className="section-subtitle" style={{ marginTop: '12px' }}>
-                Handpicked selection of the most celebrated and beloved dishes from Filipino kitchens.
-              </p>
-            </div>
-            <button 
-              className="flex" 
-              onClick={() => { setRecipesSearch(''); setActivePage('recipes'); }}
-              style={{ alignItems: 'center', gap: '6px', color: 'var(--primary)', fontWeight: '700' }}
-            >
-              <span>View All Recipes</span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-
-          <div className="recipes-grid">
-            {featuredRecipes.map((recipe) => (
-              <RecipeCard 
-                key={recipe.id}
-                recipe={recipe}
-                isFavorite={favorites.includes(recipe.id)}
-                onToggleFavorite={onToggleFavorite}
-                onClick={() => {
-                  setActivePage(`recipe-detail-${recipe.id}`);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      </section>
+      <RecipeCarousel
+        title="Featured Recipes"
+        subtitle="Handpicked selection of the most celebrated and beloved dishes from Filipino kitchens."
+        recipes={featuredRecipes}
+        favorites={favorites}
+        onToggleFavorite={onToggleFavorite}
+        onOpenRecipe={onOpenRecipe}
+        viewAllAction={() => {
+          setRecipesSearch('');
+          setActivePage('recipes');
+        }}
+        viewAllLabel="View All Recipes"
+        ariaLabel="Featured recipe carousel"
+      />
 
       {/* Explore by Region Section */}
-      <section className="section bg-white" style={{ borderTop: '1px solid var(--border-color)', borderBottom: '1px solid var(--border-color)' }}>
-        <div className="container">
-          <div className="section-header text-center">
-            <h2 className="section-title">Explore by Region</h2>
-            <p className="section-subtitle" style={{ margin: '12px auto 0 auto' }}>
-              The Philippines is an archipelago of over 7,000 islands. Taste the diverse culinary cultures of Luzon, Visayas, and Mindanao.
-            </p>
-          </div>
-
-          <div className="regions-grid">
-            {regionCards.map((card) => (
-              <div 
-                key={card.id} 
-                className="region-card"
-                onClick={() => handleRegionClick(card.id)}
-              >
-                <img src={card.image} alt={card.name} className="region-card-img" />
-                <div className="region-card-overlay">
-                  <span className="region-card-tag">{card.tag}</span>
-                  <h3 className="region-card-title">{card.name}</h3>
-                  <p className="region-card-desc">{card.desc}</p>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', fontWeight: '700', color: 'var(--accent)' }}>
-                    <span>Browse Specialties</span>
-                    <ArrowRight size={14} />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <RegionCarousel
+        title="Explore by Region"
+        subtitle="The Philippines is an archipelago of over 7,000 islands. Taste the diverse culinary cultures of Luzon, Visayas, and Mindanao."
+        regions={regionCards}
+        onSelectRegion={handleRegionClick}
+        ariaLabel="Explore regional cuisines"
+      />
     </div>
   );
 }
